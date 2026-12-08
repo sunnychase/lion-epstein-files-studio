@@ -118,6 +118,7 @@ async fn main() {
         .route("/api/money", get(route_q!(api_money)))
         .route("/api/money/summary", get(route_0!(api_money_summary)))
         .route("/api/flights", get(route_0!(api_flights)))
+        .route("/api/replay", get(route_q!(api_replay)))
         .route("/api/timeline2", get(route_q!(api_timeline2)))
         .route("/api/emails", get(route_q!(api_emails)))
         .route("/api/photos", get(route_q!(api_photos)))

@@ -550,6 +550,70 @@ pub fn api_flights(st: &State) -> R {
     Ok(json!({"legs": out.into_iter().map(|x| x.2).collect::<Vec<_>>(), "note": "Each row is a page that names two or more airports (a flight-record page): the airports, the dates on that page and the people named on it. The pairing of a person with a leg is the page's, not the studio's."}))
 }
 
+pub const REPLAY_NOTE: &str = "Each event is a page that names exactly two airports and prints a date. The date is the page's, not an event's; a page that names two airports is not a record that anyone travelled.";
+const REPLAY_COLS: &str = "r.id, r.kind, r.page_id, r.t0, r.t1, r.prec, r.date_text, r.a_id, r.a_label, r.a_lat, r.a_lon, r.b_id, r.b_label, r.b_lat, r.b_lon, r.others, r.item, r.bates, r.pdf_page, r.quote, r.people";
+const REPLAY_LIMIT: usize = 50000;
+
+fn replay_empty(state: &str, note: &str, fobj: Value) -> Value { json!({"events": [], "span": null, "n": 0, "total": 0, "focus": fobj, "state": state, "note": note}) }
+
+/// the Replay view's events (table replay_events, built by replay.py): pages that name exactly two airports, on the clock of the dates
+/// they print. Nothing of the page is withheld: `quote` is the page's own words, `people` the people it names (as the flight list gives
+/// them), `others` how many it names. The focus keeps the pages that mention a name: `name` is the text the viewer typed (the entity
+/// with exactly that name, else the most mentioned entity whose name contains it), or `focus` an entity id. A redaction placeholder is
+/// not taken as a focus (the replay does not line a redacted party up against dates and airports); a name on the desk's own suppressed
+/// list is not either. `total` is the number of events before the limit. Cached per focus for 10 min (in the globe's cache).
+pub fn api_replay(st: &State, q: &Q) -> R {
+    static DOE: Lazy<Regex> = Lazy::new(|| Regex::new(r"(?i)\b(?:jane|john)\s+doe\b|\bdoe\s*(?:no\.?\s*)?#?\s*\d+|\b(?:minor|victim|witness)[- ]?(?:victim[- ]?)?#?\d+\b").unwrap());
+    static WS: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
+    const BAD: &str = "That name cannot be a focus of the replay.";
+    let db = &st.db; let mut ent: Option<Row> = None;
+    if !ps(q, "name").is_empty() {
+        let nm = WS.replace_all(ps(q, "name"), " ").trim().to_string();
+        if !nm.is_empty() && nm.chars().count() <= 120 {
+            ent = db.one("SELECT id, name, type FROM entities WHERE name=? COLLATE NOCASE ORDER BY mentions DESC, id LIMIT 1", &args![nm.clone()]).map_err(e)?;
+            if ent.is_none() { ent = db.one("SELECT id, name, type FROM entities WHERE instr(lower(name), lower(?)) > 0 AND type<>'DATE' ORDER BY mentions DESC, id LIMIT 1", &args![nm]).map_err(e)?; }
+        }
+        if ent.is_none() { return Ok(replay_empty("no-focus", "No name on the desk matches that.", Value::Null)); }
+    } else if !ps(q, "focus").is_empty() {
+        let v = ps(q, "focus").trim();
+        if !v.is_empty() && v.len() <= 18 && v.bytes().all(|c| c.is_ascii_digit()) {
+            ent = db.one("SELECT id, name, type FROM entities WHERE id=?", &args![v.parse::<i64>().unwrap_or(0)]).map_err(e)?;
+        }
+        if ent.is_none() { return Ok(replay_empty("bad-focus", BAD, Value::Null)); }
+    }
+    if let Some(r) = &ent {
+        if gs(r, "type") == "REDACTION" || hidden_ids(st).contains(&gi(r, "id")) || DOE.is_match(&gs(r, "name")) { return Ok(replay_empty("bad-focus", BAD, Value::Null)); }
+    }
+    let fid = ent.as_ref().map(|r| gi(r, "id")).unwrap_or(0);
+    let key = format!("replay:{fid}");
+    if let Some((t, v)) = st.globe.lock().unwrap().get(&key) { if t.elapsed().as_secs() < 600 { return Ok(v.clone()); } }
+    let mut whr = ""; let mut a: Vec<Arg> = vec![]; let mut fobj = Value::Null;
+    if let Some(r) = &ent {
+        whr = " WHERE r.page_id IN (SELECT page_id FROM mentions WHERE entity_id=?)"; a = args![fid]; fobj = json!({"id": fid, "name": gs(r, "name")});
+    }
+    let tot = match db.one(&format!("SELECT COUNT(*) n, MIN(r.t0) lo, MAX(r.t1) hi FROM replay_events r{whr}"), &a) {
+        Ok(v) => v.unwrap_or_default(),
+        Err(_) => return Ok(replay_empty("not-built", "The replay has not been built for this database: run replay.py.", fobj)),
+    };
+    let mut ev = match db.rows(&format!("SELECT {REPLAY_COLS} FROM replay_events r{whr} ORDER BY r.t0, r.page_id, r.id LIMIT {REPLAY_LIMIT}"), &a) {
+        Ok(v) => v,
+        Err(_) => return Ok(replay_empty("not-built", "The replay has not been built for this database: run replay.py.", fobj)),   // a table from before this build: the same answer as Python
+    };
+    for r in ev.iter_mut() {
+        let names: Vec<Value> = r.get("people").and_then(|v| v.as_str()).and_then(|s| serde_json::from_str::<Value>(s).ok())
+            .and_then(|v| v.as_array().cloned()).unwrap_or_default().into_iter().filter(|x| x.is_string()).collect();
+        r.insert("people".into(), Value::Array(names));
+    }
+    let total = gi(&tot, "n");
+    let span = if total > 0 { json!([tot.get("lo"), tot.get("hi")]) } else { Value::Null };
+    let n = ev.len();
+    let res = json!({"events": arr(ev), "span": span, "n": n, "total": total, "focus": fobj, "state": "ok", "note": REPLAY_NOTE});
+    let mut g = st.globe.lock().unwrap();
+    if g.len() > 256 { g.clear(); }
+    g.insert(key, (Instant::now(), res.clone()));
+    Ok(res)
+}
+
 pub fn api_timeline2(st: &State, q: &Q) -> R {
     static YEAR: Lazy<Regex> = Lazy::new(|| Regex::new(r"\b(19[5-9]\d|20[0-2]\d)\b").unwrap());
     let mut a: Vec<Arg> = vec![]; let (whr, _) = page_set(st, q, &mut a);

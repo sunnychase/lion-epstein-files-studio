@@ -2,6 +2,24 @@
 
 Updates to The Epstein Files - Lion Studios, newest first. The project has no version numbers; each entry is dated.
 
+## 2026-12-08 — Replay
+
+- **Replay** (Connections › Replay): the dated flight-record pages on a time slider. One dashed gold line is one page that names
+  exactly two airports, drawn on the globe while the clock is inside the date that page prints; click it for the page viewer, the
+  page's own words and the people the page names, exactly as printed. Play at 1, 7 or 30 days per second over a window of a day to
+  a year. The line is flat and has no direction: it joins two names on a page, it is not a route.
+- **Nothing of the page is withheld.** The quote and the names are the page's; the wording is "named on this page", never "flew".
+  Type a name, or part of one, to keep the pages that mention it. Redactions stay as the record has them; the one thing the focus
+  does not take is a redaction placeholder.
+- **Kept in code and checked on a made-up database** (`scripts/check.sh replay`, in CI): a page naming three or more airports gives
+  no line; a numeric date that can be read two ways, or a range of days, is never placed on a day (`dates.py`, with its table of
+  59 forms); every word the view shows is one of the templates in `docs/REPLAY.md`.
+- **Satellite layer by date:** an optional NASA GIBS layer (MODIS Terra true colour from 2000, VIIRS day/night band from 2012)
+  follows the clock; the caption names the product and its date. Nothing of it is stored.
+- **Exports:** the window's pages as CSV (with the people each page names), the frame as PNG with the caption and page ids burnt
+  in, a link to the clock position.
+- `replay.py` builds the table `replay_events` after `geo.py`; `/api/replay` serves it from both servers (Python and Rust).
+
 ## 2026-11-17
 
 - **CI** on the current action majors (checkout v7, setup-python v7, setup-node v7) and Node 24; the first run on main passed.

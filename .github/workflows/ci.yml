@@ -28,6 +28,8 @@ jobs:
         run: bash scripts/check.sh js
       - name: no home paths, private addresses, token-shaped strings or keys files
         run: bash scripts/check.sh hygiene
+      - name: the Replay view's rules on a made-up database (dates, two airports, no names, no redactions, fixed wording)
+        run: bash scripts/check.sh replay
   rust:
     name: cargo check (the server)
     runs-on: ubuntu-latest

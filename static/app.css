@@ -58,3 +58,17 @@ footer b{color:var(--ink);font-weight:500}
 @media(max-width:700px){header{padding:0 16px}main{padding:14px 16px 30px}.brand h1{font-size:21px}.dek{display:none}}
 .globe-nogl{padding:28px 32px;max-width:720px;color:var(--ink);font-size:15px;line-height:1.55}
 .globe-nogl b{font-family:'Fraunces',serif;font-size:19px;font-weight:600}
+
+/* Replay (static/replay.js): the record on a clock */
+.rp-focus{min-width:360px}
+.rp-clock{flex:1;min-width:240px}
+.rp-date{font-family:var(--mono,ui-monospace,monospace);min-width:24ch}
+.rp-hold{position:relative}
+.rp-over{position:absolute;left:10px;top:10px;z-index:5;max-width:62%;padding:6px 10px;border-radius:6px;background:rgba(8,10,14,.72);color:#e6e8ee;font-size:.82em;line-height:1.35;pointer-events:none}
+.rp-over div:first-child{font-family:var(--mono);font-weight:600}
+.rp-badge{margin:6px 0;min-height:1.4em}
+.rp-cap{margin:8px 0;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-size:.92em}
+.rp-cap div:first-child{font-weight:600}
+.rp-side{display:none}
+.rp-side.on{display:block}
+.rp-row{cursor:pointer}

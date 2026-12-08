@@ -18,6 +18,7 @@ the page and the API. See [How it works](README.md#how-it-works).
 | `server.py` | the same API in plain Python; the reference the Rust port is checked against |
 | `ingest.py` | sources -> documents, pages, entities, mentions, links; three modes (`pdf`, `pdfdocs`, `production`); masks stamps; redaction objects |
 | `merge.py`, `extras.py`, `geo.py`, `money.py`, `enrich.py` | the second pass: name variants, e-mails / links / photos, the globe, the money, public figures |
+| `dates.py`, `replay.py`, `static/replay.js`, `docs/REPLAY.md` | the Replay view: read a page's date with its precision; one event per page that names exactly two airports, drawn as a flat dashed line with no direction; nothing of the page withheld (its quote and the people it names, worded "named on this page"); a redaction placeholder is not taken as the focus; fixed wording (`scripts/check.sh replay`) |
 | `aliases.json`, `email_owners.json`, `suppressed.json` | hand-kept lists; change them with a reason in the commit |
 | `static/index.html`, `static/app.css`, `static/globe.js` | the page, its styles, the CesiumJS globe |
 | `static/vendor/`, `static/fonts/` | third-party, unmodified; do not edit |

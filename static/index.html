@@ -21,7 +21,7 @@
   <nav id="tabs" style="width:100%;margin-top:4px">
     <button data-t="dash" data-g="desk" class="on">Dashboard</button><button data-t="timeline" data-g="desk">Timeline</button>
     <button data-t="search" data-g="explore">Search</button><button data-t="people" data-g="explore">People &amp; things</button><button data-t="docs" data-g="explore">Documents</button><button data-t="emails" data-g="explore">E-mails</button><button data-t="photos" data-g="explore">Photos</button>
-    <button data-t="graph" data-g="connect">Graph</button><button data-t="g3d" data-g="connect">3D bubbles</button><button data-t="globe" data-g="connect">Globe &amp; flights</button><button data-t="path" data-g="connect">Path finder</button>
+    <button data-t="graph" data-g="connect">Graph</button><button data-t="g3d" data-g="connect">3D bubbles</button><button data-t="globe" data-g="connect">Globe &amp; flights</button><button data-t="replay" data-g="connect">Replay</button><button data-t="path" data-g="connect">Path finder</button>
     <button data-t="leads" data-g="investigate">Leads</button><button data-t="money" data-g="investigate">Money</button><button data-t="figures" data-g="investigate">Public figures</button><button data-t="redact" data-g="investigate">Redactions</button>
     <button data-t="notebook" data-g="notes">Case notebook</button>
   </nav>
@@ -93,10 +93,12 @@
     <button class="act" onclick="drawGlobe()">Draw the globe</button>
   </div>
   <div class="meta">A real Earth (NASA Blue Marble, Sentinel-2 cloudless imagery close up, terrain, sunlight). Every located place, airport and country in the files is a dot sized by the pages that mention it; an arc joins two located things that share a page (gold between airports: a flight leg). White dots are picture pages. Drag to turn, scroll to zoom, click a dot or an arc for the people and pages behind it. A location is where the words point, nothing more.</div>
-  <div style="position:relative"><div id="globebox" style="width:100%;height:74vh;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000"></div></div>
+  <div id="gbhold" style="position:relative"><div id="globebox" style="width:100%;height:74vh;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000"></div></div>
   <div id="gbside" class="card" style="display:none"></div>
   <div class="card"><h3>Flight-record pages <button class="sm" onclick="loadFlights()">list</button></h3><div class="meta">pages that name two or more airports: the airports, the dates on the page and the people named on it</div><div id="flights"></div></div>
 </section>
+
+<section id="replay"></section>
 
 <section id="money">
   <div class="row"><input type="search" id="mywho" placeholder="payer, payee or words" style="min-width:240px"><label>min $ <input type="number" id="mymin" value="1000" style="width:110px"></label><label>max $ <input type="number" id="mymax" value="100000000" style="width:110px"></label>
@@ -169,7 +171,7 @@ const api=async(u,o)=>{const r=await fetch(u,o);return r.json()};
 function showGroup(g){document.querySelectorAll('#groups button').forEach(x=>x.classList.toggle('on',x.dataset.g===g));document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('show',x.dataset.g===g))}
 showGroup('desk');
 document.querySelectorAll('#groups button').forEach(b=>b.onclick=()=>{showGroup(b.dataset.g);const first=document.querySelector(`#tabs button[data-g=${b.dataset.g}]`);if(first&&!document.querySelector(`#tabs button[data-g=${b.dataset.g}].on`))first.click()});
-document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{showGroup(b.dataset.g);document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));if(b.dataset.t==='docs')loadDocs();if(b.dataset.t==='redact')loadRedactions();if(b.dataset.t==='notebook')loadNotes();if(b.dataset.t==='graph'&&!gdrawn)drawGraph();if(b.dataset.t==='g3d'&&!g3drawn)draw3d();if(b.dataset.t==='emails')loadEmails();if(b.dataset.t==='photos')loadPhotos();if(b.dataset.t==='figures')loadFigures();if(b.dataset.t==='leads')loadLeads();if(b.dataset.t==='dash')loadDash();if(b.dataset.t==='money')loadMoney();if(b.dataset.t==='timeline')loadTimeline();if(b.dataset.t==='globe'&&!GB)drawGlobe();});
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{showGroup(b.dataset.g);document.querySelectorAll('#tabs button').forEach(x=>x.classList.remove('on'));b.classList.add('on');document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));if(b.dataset.t==='docs')loadDocs();if(b.dataset.t==='redact')loadRedactions();if(b.dataset.t==='notebook')loadNotes();if(b.dataset.t==='graph'&&!gdrawn)drawGraph();if(b.dataset.t==='g3d'&&!g3drawn)draw3d();if(b.dataset.t==='emails')loadEmails();if(b.dataset.t==='photos')loadPhotos();if(b.dataset.t==='figures')loadFigures();if(b.dataset.t==='leads')loadLeads();if(b.dataset.t==='dash')loadDash();if(b.dataset.t==='money')loadMoney();if(b.dataset.t==='timeline')loadTimeline();if(b.dataset.t==='globe'&&!GB)drawGlobe();if(window.replayTab)replayTab(b.dataset.t);});
 const tag=e=>`<span class="tag ${e.type}" onclick="openEntity(${e.id})" title="${e.type}">${esc(e.name)}</span>`;
 let curPage=null, pageData=null, gdrawn=false, g3drawn=false, G3=null, names=[];
 async function stats(){const s=await api('/api/stats');const e=s.entities||{};$('#kpis').innerHTML=`<span class="kpi"><b>${s.documents}</b> documents</span><span class="kpi"><b>${s.pages}</b> pages</span><span class="kpi"><b>${e.PERSON||0}</b> people</span><span class="kpi"><b>${e.ORG||0}</b> organisations</span><span class="kpi"><b>${e.PLACE||0}</b> places</span><span class="kpi"><b>${e.REDACTION||0}</b> redaction labels</span><span class="kpi"><b>${s.mentions}</b> quoted mentions</span>`;
@@ -320,6 +322,7 @@ window.addEventListener('hashchange',route);
 stats().then(()=>{route();if(!location.hash)loadDash()});
 </script>
 <script src="globe.js"></script>
+<script src="replay.js"></script>
 <script>(function(){var b=document.getElementById('themebtn');if(!b)return;b.onclick=function(){var d=document.documentElement;var n=d.getAttribute('data-theme')==='light'?'dark':'light';d.setAttribute('data-theme',n);try{localStorage.setItem('theme',n)}catch(e){}}})();</script>
 </body>
 </html>

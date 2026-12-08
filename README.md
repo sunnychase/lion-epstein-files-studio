@@ -60,7 +60,7 @@ curl -sL "https://archive.org/download/$I/${I}_files.xml" | grep -o 'name="[^"]*
   curl -sL --retry 3 -o "data/ia-giuffre-maxwell-1320/$f" "https://archive.org/download/$I/$f"; done
 python3 ingest.py --db efiles.db --mode pdf --source data/ia-giuffre-maxwell-1320 --item ia-giuffre-maxwell-1320 \
   --title "Giuffre v. Maxwell: documents unsealed January 2024" --url "https://archive.org/details/$I"
-python3 merge.py --db efiles.db && python3 extras.py --db efiles.db && python3 geo.py --db efiles.db && python3 money.py --db efiles.db
+python3 merge.py --db efiles.db && python3 extras.py --db efiles.db && python3 geo.py --db efiles.db && python3 money.py --db efiles.db && python3 replay.py --db efiles.db
 
 cd rust && cargo build --release && cd ..                            # or: python3 server.py (same API, same page)
 EFILES_ROOT=. ./rust/target/release/efiles-server                     # then open http://127.0.0.1:8670
@@ -84,7 +84,7 @@ productions, the FOIA release), the ingest modes, timings, the compressed image 
   efiles.db: documents · pages · entities · mentions (entity, page, offset, quote) · links (with the pages as evidence)
              emails · geo · payments · profiles · notebook                      5.6 GB for the full corpus
         ▲
-        │  ingest.py (pdftotext + spaCy en_core_web_lg + regexes) · merge.py · extras.py · geo.py · money.py · enrich.py
+        │  ingest.py (pdftotext + spaCy en_core_web_lg + regexes) · merge.py · extras.py · geo.py · money.py · enrich.py · replay.py
         │
   data/<item>/  one folder per public release, each with SOURCE.txt naming the archive.org item
 ```
@@ -108,6 +108,14 @@ evidence. Redaction labels (Doe 3, [REDACTED], a black block) are objects of the
 | <img src="docs/images/patterns.webp" width="100%" alt="Patterns: surprising pairs, hidden links, bridges and figures on lead pages"> | **Patterns.** Surprising pairs (co-mention far above what their footprints predict), hidden links (never on the same page, yet many shared companions), bridges (a phone, an e-mail or an aircraft shared by three or more people), across sources, and public figures on lead pages. Each is a route into the bubbles and the quotes. A pattern in the mentions is not a finding; the notebook is for what you conclude. |
 | <img src="docs/images/redact.webp" width="100%" alt="Redactions: every label as an object with its documents and the named context around it"> | **Redactions, e-mails, photos, public figures, leads.** Every redaction label with its documents and the names around it; 357,000 printed e-mail headers as a table with typed sender-to-recipient links; 46,000 picture pages; Wikipedia one-liners for the public figures (exact title match only; context, never evidence); saved lead queries by theme. |
 | <img src="docs/images/notebook.webp" width="100%" alt="The case notebook: leads, notes, open questions and pinned quotes"> | **Case notebook.** Pin pages and quotes, keep leads, notes and open questions. The export is the SQLite table. A day theme (paper) and a night theme (lamp-dark), switched from the masthead or with `?theme=light`. |
+
+**Replay: the record on a clock.** Connections › Replay puts the dated flight-record pages on a time slider: a dashed gold line is
+one page that names exactly two airports, drawn on the globe while the clock is inside the date that page prints. Click it for the
+page's own words and the people the page names, exactly as printed; nothing of the page is withheld. It is not a reconstruction of
+anyone's movements: the line has no direction and is not a route, a person is "named on this page" and never said to have
+travelled, a date that can be read two ways or a range of days is never placed on a day, and every frame carries the line that the
+date is the page's. An optional NASA GIBS layer shows the public satellite image for the clock's date. The rules, and the fixed
+wording, are in [docs/REPLAY.md](docs/REPLAY.md).
 
 **By day, and on a phone:**
 
@@ -176,6 +184,8 @@ Honest notes from building it:
 
 - **A name on a page is a mention, nothing more.** The wording everywhere is "shares pages with", not "linked to". A high
   co-mention lift says two names keep appearing together in these files; it says nothing about why.
+- **The replay is a clock for pages, not for people.** A page that names two airports is not a record that anyone travelled, and a
+  date on a page is not the date of an event; see [docs/REPLAY.md](docs/REPLAY.md).
 - **The text is what the releases carry.** OCR errors in the government productions become entities (`merge.py` folds the obvious
   ones, conservatively); a mis-read name stays mis-read. Pages are the unit of evidence, so a quote is always from one page.
 - **Entity recognition is statistical.** spaCy misses some names and invents a few (a street, a ship, a court form field).
@@ -265,6 +275,7 @@ rust/                     the server as one static binary: main.rs (router, stat
 server.py                 the same API in plain Python (standard library + SQLite), the reference and the fallback
 ingest.py                 PDFs / per-document PDFs / load-file productions -> documents, pages, entities, mentions, links
 merge.py extras.py geo.py money.py enrich.py   the second pass: name variants, e-mails and photos, the globe, the money, public figures
+dates.py replay.py                            the Replay view: the date a page prints with its precision; one event per page that names exactly two airports
 aliases.json email_owners.json suppressed.json  the hand-kept lists (name aliases, documented e-mail owners, removed entities)
 static/                   the page: index.html, app.css, globe.js, fonts/ (OFL), vendor/ (d3, 3d-force-graph, CesiumJS)
 tools/                    compress_images.py, backfill_images.py, the reel recorder and score

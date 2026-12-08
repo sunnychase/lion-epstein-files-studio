@@ -111,8 +111,23 @@ function onClick(v, position) {
   const data = ent.properties.data && ent.properties.data.getValue();
   if (!data) return;
   if (kind === 'photo') openPage(data.page_id);
+  else if (kind === 'leg') replaySide(data);
   else if (kind === 'arc') arcSide(data);
   else globeSide(data);
+}
+
+function ensureViewer(box) {
+  // the desk has ONE Cesium viewer: the globe tab and the replay tab share it (replay.js moves the box between them)
+  if (viewer) return viewer;
+  const why = webglProblem();
+  if (why) { box.innerHTML = `<div class="globe-nogl">${why}</div>`; GB = null; return null; }
+  try { viewer = makeViewer(box, 4); }
+  catch (e1) {
+    try { box.innerHTML = ''; viewer = makeViewer(box, 1); }
+    catch (e2) { box.innerHTML = `<div class="globe-nogl"><b>The globe could not start in this browser.</b><br>${String(e2.message || e2).replace(/</g, '&lt;').slice(0, 400)}<br><br>${GL_HELP}</div>`; GB = null; return null; }
+  }
+  GB = viewer;
+  return viewer;
 }
 
 async function drawGlobe() {
@@ -123,17 +138,9 @@ async function drawGlobe() {
     t.themes.forEach(x => { const o = document.createElement('option'); o.value = x.theme; o.textContent = x.theme + ' (' + x.pages + ')'; $('#gblead').appendChild(o); });
   }
   const d = await api(`/api/globe?${f ? 'focus=' + f.id + '&' : ''}${lead ? 'lead=' + encodeURIComponent(lead) + '&' : ''}kind=${$('#gbkind').value}&min=${$('#gbmin').value}&photos=${$('#gbphotos').checked ? 1 : 0}`);
-  if (!viewer) {
-    const box = $('#globebox');
-    const why = webglProblem();
-    if (why) { box.innerHTML = `<div class="globe-nogl">${why}</div>`; GB = null; return; }
-    try { viewer = makeViewer(box, 4); }
-    catch (e1) {
-      try { box.innerHTML = ''; viewer = makeViewer(box, 1); }
-      catch (e2) { box.innerHTML = `<div class="globe-nogl"><b>The globe could not start in this browser.</b><br>${String(e2.message || e2).replace(/</g, '&lt;').slice(0, 400)}<br><br>${GL_HELP}</div>`; GB = null; return; }
-    }
-    GB = viewer;
-  }
+  // the answer can arrive after the viewer went to the Replay tab: never draw the globe's picture into the replay's holder
+  if ($('#globebox').parentNode !== $('#gbhold')) return;
+  if (!ensureViewer($('#globebox'))) return;
   viewer.scene.terrainProvider = $('#gbterrain').checked ? terrariumProvider() : new C.EllipsoidTerrainProvider();
   rotating = $('#gbrot').checked;
   const E = viewer.entities; E.removeAll();

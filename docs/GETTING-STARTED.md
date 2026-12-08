@@ -131,6 +131,7 @@ python3 merge.py  --db efiles.db          # fold OCR / NER spellings of one pers
 python3 extras.py --db efiles.db          # e-mail headers, web links, photo pages
 python3 geo.py    --db efiles.db          # places and airports on the globe (offline gazetteer)
 python3 money.py  --db efiles.db          # every dollar amount with its verb, payer and payee
+python3 replay.py --db efiles.db          # the Replay view: pages that name exactly two airports, on the clock of their dates
 python3 enrich.py --db efiles.db --top 900   # Wikipedia one-liners for public figures (network; optional)
 ```
 

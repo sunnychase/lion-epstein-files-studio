@@ -8,6 +8,7 @@ Settings (environment): EFILES_HOST (default 127.0.0.1), EFILES_PORT (8670), EFI
 API (GET unless said): /api/stats · /api/search?q=&limit= (FTS5: phrases "…", AND/OR/NOT, NEAR(a b, 5)) · /api/entities?type=&q=&sort=&limit=
 · /api/entity/<id> · /api/graph?center=<id>&depth=1|2&min=<weight>&types=PERSON,ORG&limit= · /api/path?a=<id>&b=<id>&max=4
 · /api/doc/<id> · /api/page/<id> · /page/<id>.png · /api/redactions · /api/timeline?entity=<id> · /api/notebook (GET; POST {kind,title,body,refs}; DELETE ?id=)
+· /api/replay?name=<exact name> | ?focus=<id> (the Replay view: pages that name exactly two airports, on the clock of the dates they print; see replay.py)
 """
 import collections
 import heapq
@@ -589,6 +590,64 @@ def api_flights(p):
     return {"legs": out, "note": "Each row is a page that names two or more airports (a flight-record page): the airports, the dates on that page and the people named on it. The pairing of a person with a leg is the page's, not the studio's."}
 
 
+_REPLAY = {}
+REPLAY_NOTE = ("Each event is a page that names exactly two airports and prints a date. The date is the page's, not an event's; "
+               "a page that names two airports is not a record that anyone travelled.")
+REPLAY_COLS = ("r.id, r.kind, r.page_id, r.t0, r.t1, r.prec, r.date_text, r.a_id, r.a_label, r.a_lat, r.a_lon, r.b_id, r.b_label, r.b_lat, "
+               "r.b_lon, r.others, r.item, r.bates, r.pdf_page, r.quote, r.people")
+REPLAY_LIMIT = 50000
+_DOE = re.compile(r"(?i)\b(?:jane|john)\s+doe\b|\bdoe\s*(?:no\.?\s*)?#?\s*\d+|\b(?:minor|victim|witness)[- ]?(?:victim[- ]?)?#?\d+\b")
+
+
+def _replay_empty(state, note, fobj=None):
+    return {"events": [], "span": None, "n": 0, "total": 0, "focus": fobj, "state": state, "note": note}
+
+
+def api_replay(p):
+    """the Replay view's events (table replay_events, built by replay.py): pages that name exactly two airports, on the clock of the
+    dates they print. Nothing of the page is withheld: `quote` is the page's own words, `people` the people it names (as the flight
+    list gives them), `others` how many it names. The focus keeps the pages that mention a name: `name` is the text the viewer typed
+    (the entity with exactly that name, else the most mentioned entity whose name contains it), or `focus` an entity id. A redaction
+    placeholder is not taken as a focus (the replay does not line a redacted party up against dates and airports); a name on the
+    desk's own suppressed list is not either. `total` is the number of events before the limit. Cached per focus for 10 min."""
+    e = None
+    if p.get("name"):
+        nm = re.sub(r"\s+", " ", p["name"]).strip()
+        if nm and len(nm) <= 120:
+            e = one("SELECT id, name, type FROM entities WHERE name=? COLLATE NOCASE ORDER BY mentions DESC, id LIMIT 1", (nm,)) \
+                or one("SELECT id, name, type FROM entities WHERE instr(lower(name), lower(?)) > 0 AND type<>'DATE' ORDER BY mentions DESC, id LIMIT 1", (nm,))
+        if not e:
+            return _replay_empty("no-focus", "No name on the desk matches that.")
+    elif p.get("focus"):
+        v = p["focus"].strip()
+        e = one("SELECT id, name, type FROM entities WHERE id=?", (int(v),)) if re.fullmatch(r"[0-9]{1,18}", v) else None
+        if not e:
+            return _replay_empty("bad-focus", "That name cannot be a focus of the replay.")
+    if e is not None and (e["type"] == "REDACTION" or e["id"] in hidden_ids() or _DOE.search(e["name"] or "")):
+        return _replay_empty("bad-focus", "That name cannot be a focus of the replay.")
+    key = e["id"] if e else 0
+    if key in _REPLAY and time.time() - _REPLAY[key][0] < 600:
+        return _REPLAY[key][1]
+    where = ""; args = []; fobj = None
+    if e is not None:
+        where = " WHERE r.page_id IN (SELECT page_id FROM mentions WHERE entity_id=?)"; args = [e["id"]]; fobj = {"id": e["id"], "name": e["name"]}
+    try:
+        tot = one("SELECT COUNT(*) n, MIN(r.t0) lo, MAX(r.t1) hi FROM replay_events r" + where, args)
+        ev = rows("SELECT " + REPLAY_COLS + " FROM replay_events r" + where + " ORDER BY r.t0, r.page_id, r.id LIMIT %d" % REPLAY_LIMIT, args)
+    except sqlite3.OperationalError:
+        return _replay_empty("not-built", "The replay has not been built for this database: run replay.py.", fobj)
+    for x in ev:
+        try:
+            x["people"] = [n for n in json.loads(x["people"] or "[]") if isinstance(n, str)]
+        except ValueError:
+            x["people"] = []
+    res = {"events": ev, "span": [tot["lo"], tot["hi"]] if tot["n"] else None, "n": len(ev), "total": tot["n"], "focus": fobj, "state": "ok", "note": REPLAY_NOTE}
+    if len(_REPLAY) > 64:
+        _REPLAY.clear()
+    _REPLAY[key] = (time.time(), res)
+    return res
+
+
 def api_timeline2(p):
     focus = p.get("focus"); lead = p.get("lead", "")
     where = ""; args = []
@@ -691,6 +750,7 @@ class H(SimpleHTTPRequestHandler):
             if path == "/api/globe": return self._json(api_globe(p))
             if path == "/api/money": return self._json(api_money(p))
             if path == "/api/flights": return self._json(api_flights(p))
+            if path == "/api/replay": return self._json(api_replay(p))
             if path == "/api/timeline2": return self._json(api_timeline2(p))
             if path == "/api/money/summary": return self._json(api_money_summary(p))
             if path == "/api/globe/point": return self._json(api_globe_point(p))
